@@ -1089,6 +1089,28 @@ select.input {
   color: var(--ink-muted);
 }
 
+/* Count of the day: the big number, tap to change it. */
+.counter__count {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  min-height: 44px;
+}
+
+.counter__of {
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--ink-muted);
+}
+
+.counter__set {
+  font-size: 18px;
+  vertical-align: middle;
+}
+
 .live__empty {
   height: 100%;
   display: grid;
@@ -1413,6 +1435,18 @@ select.input {
   margin: 0;
   padding: 4px;
   overflow-y: auto;
+}
+
+/* One line of the list: the change, and an Undo button beside it when it can be undone. */
+.recent__row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.recent__undo {
+  flex: none;
+  min-height: 44px;
 }
 
 .recent__item {

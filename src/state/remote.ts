@@ -25,6 +25,8 @@ const MESSAGES: Record<string, string> = {
   chair_not_found: 'That chair no longer exists (the layout was just changed). The table has been refreshed.',
   table_not_found: 'That table no longer exists (the layout was just changed).',
   not_allowed: "This login doesn't have access to that restaurant.",
+  bad_count: "Today's count must be a whole number from 1 to 10000.",
+  cannot_undo: "That can't be undone anymore: the table has changed since it was cleared.",
   network: "Couldn't reach the server, so nothing was saved. Check the Wi-Fi and try again.",
 }
 
@@ -187,6 +189,8 @@ export interface EventChange {
   /** The device that made it (compare with DEVICE_ID), or null if unknown. */
   deviceId: string | null
   tableIds: string[]
+  /** A "Cleared P4" line that can still be undone (nothing happened at that table since). */
+  canUndo: boolean
 }
 
 /**
@@ -210,14 +214,18 @@ export async function fetchEventState(eventId: string): Promise<RemoteEventState
     families: Family[]
     reservations: Reservation[]
     heldTableIds: string[]
-    changes?: EventChange[]
+    /** Missing until the "count of the day" SQL (file 10) has been run. */
+    expectedGuests?: number | null
+    /** canUndo is missing until the "undo clear table" SQL (file 11) has been run. */
+    changes?: (Omit<EventChange, 'canUndo'> & { canUndo?: boolean })[]
     checks?: { tableId: string; at: number }[]
   } | null
   if (!s) throw new RemoteError('event_ended', MESSAGES.event_ended)
   return {
     ...s,
     reservations: s.reservations.map((r) => (r.held ? r : { ...r, held: undefined })),
-    changes: s.changes ?? [],
+    expectedGuests: s.expectedGuests ?? null,
+    changes: (s.changes ?? []).map((c) => ({ ...c, canUndo: c.canUndo ?? false })),
     checks: new Map((s.checks ?? []).map((c) => [c.tableId, c.at])),
   }
 }
@@ -245,6 +253,10 @@ export type LiveAction =
   | { type: 'cancelReservation'; reservationId: string }
   | { type: 'clearTable'; tableId: string }
   | { type: 'resetEvent'; layout: RestaurantLayout }
+  /** Sets (or clears, with null) the count of the day for every tablet. */
+  | { type: 'setExpectedGuests'; count: number | null }
+  /** Puts a cleared table back the way it was (the "Cleared P4" line in Recent changes). */
+  | { type: 'undoClear'; changeId: number }
 
 /**
  * Sends one seating change to the database. Resolves with the new family / reservation id when one
@@ -309,6 +321,12 @@ export async function runLiveAction(eventId: string, action: LiveAction, current
       return null
     case 'resetEvent':
       unwrap(await db().rpc('reset_event', { p_event, p_groups: heldGroups(action.layout) }))
+      return null
+    case 'setExpectedGuests':
+      unwrap(await db().rpc('set_expected_guests', { p_event, p_count: action.count }))
+      return null
+    case 'undoClear':
+      unwrap(await db().rpc('undo_clear_table', { p_event, p_change: action.changeId }))
       return null
   }
 }

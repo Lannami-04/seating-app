@@ -24,7 +24,7 @@ import {
 
 const NO_CHANGES: EventChange[] = []
 const NO_CHECKS = new Map<string, number>()
-const EMPTY: EventState = { families: [], reservations: [], nextFamilyNumber: 1, nextReservationNumber: 1, heldTableIds: [] }
+const EMPTY: EventState = { families: [], reservations: [], nextFamilyNumber: 1, nextReservationNumber: 1, heldTableIds: [], expectedGuests: null }
 
 export type RunResult = { ok: true; id: string | null } | { ok: false; code: string; message: string }
 

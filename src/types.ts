@@ -104,6 +104,8 @@ export interface EventState {
    * Remembered so a hold the hostess released (or a party that left) isn't put back.
    */
   heldTableIds: string[]
+  /** "Count of the day": how many guests are expected today, typed at the start of service. Null = not set yet. */
+  expectedGuests: number | null
 }
 
 // ---------- Restaurant designer (home menu + blank canvas) ----------

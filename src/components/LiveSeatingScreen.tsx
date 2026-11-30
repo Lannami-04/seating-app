@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { Family, Reservation, RestaurantLayout } from '../types'
 import type { TableStatus } from '../logic/seating'
-import { assignableEmptyChairs, canReserveTable, chairOwners, tableStatuses } from '../logic/seating'
-import { guestsSeated, occupiedTableIds, toLiveLayout } from '../logic/liveLayout'
+import { canReserveTable, chairOwners, tableStatuses } from '../logic/seating'
+import { availableRegularSeats, countOfTheDay, guestsArrived, guestsSeated, occupiedTableIds, toLiveLayout } from '../logic/liveLayout'
 import { TABLE_KINDS } from '../logic/designTables'
 import { chairsForParty, suggestTable } from '../logic/suggest'
 import { useLiveEvent } from '../state/useLiveEvent'
@@ -16,6 +16,7 @@ import SeatCounter from './SeatCounter'
 import TableDetail from './TableDetail'
 import ReservationBar from './ReservationBar'
 import ConfirmDialog from './ConfirmDialog'
+import DayCountDialog from './DayCountDialog'
 import PartySizeBar from './PartySizeBar'
 import RecentChanges from './RecentChanges'
 import { DEVICE_ID } from '../lib/device'
@@ -129,6 +130,8 @@ function LiveSeatingScreen({ layout, onBack, onEditLayout, onEndSeating, onEnded
   }, [filled])
   // Party size tapped in the bottom bar (null = none): the best table for it glows.
   const [partySize, setPartySize] = useState<number | null>(null)
+  // The "Today's count" box is open.
+  const [editingCount, setEditingCount] = useState(false)
 
   const live = useMemo(() => toLiveLayout(layout), [layout])
   const tablesById = useMemo(() => new Map(live.tables.map((t) => [t.id, t])), [live])
@@ -143,6 +146,7 @@ function LiveSeatingScreen({ layout, onBack, onEditLayout, onEndSeating, onEnded
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
       if (confirm) setConfirm(null)
+      else if (editingCount) setEditingCount(false)
       else if (openTableId) setOpenTableId(null)
       else if (reserving) setReserving(null)
       else if (movingId) setMovingId(null)
@@ -150,12 +154,20 @@ function LiveSeatingScreen({ layout, onBack, onEditLayout, onEndSeating, onEnded
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [confirm, openTableId, reserving, movingId, showRecent])
+  }, [confirm, editingCount, openTableId, reserving, movingId, showRecent])
 
   // Recent changes: what was already there when seating opened isn't "new"; while the list is open, everything is seen.
   const newestChange = shared.changes[0]?.id ?? 0
   if (shared.ready && (seenUpTo === null || (showRecent && seenUpTo !== newestChange))) {
     setSeenUpTo(newestChange)
+  }
+  // Today's count: ask once, as soon as the seating has loaded, if nobody set it yet today. The number is
+  // saved with today's live seating, so "Edit layout" and coming back doesn't ask again; "End live seating"
+  // starts a new day with no count, so the next start asks again.
+  const [askedForCount, setAskedForCount] = useState(false)
+  if (shared.ready && !askedForCount) {
+    setAskedForCount(true)
+    if (event.expectedGuests === null) setEditingCount(true)
   }
   const unseen = shared.changes.filter((c) => c.deviceId !== DEVICE_ID && c.id > (seenUpTo ?? Infinity)).length
 
@@ -194,8 +206,10 @@ function LiveSeatingScreen({ layout, onBack, onEditLayout, onEndSeating, onEnded
     () => new Set(live.tables.filter((t) => canReserveTable(t.id, event.families, event.reservations)).map((t) => t.id)),
     [live, event],
   )
-  const open = assignableEmptyChairs(live, event.families, event.reservations)
   const seated = guestsSeated(event)
+  // Top bar: guests still expected today (leaving doesn't add back), and empty chairs on regular tables.
+  const remaining = countOfTheDay(event)
+  const availableRegular = availableRegularSeats(layout, live, event)
   const sectionName = (tableId: string) => {
     const id = layout.tables.find((t) => t.id === tableId)?.sectionId
     return layout.sections.find((s) => s.id === id)?.name ?? ''
@@ -360,7 +374,12 @@ function LiveSeatingScreen({ layout, onBack, onEditLayout, onEndSeating, onEnded
           </button>
           <div>
             <p className="live__name">{layout.name} · live seating</p>
-            <SeatCounter open={open} seated={seated} />
+            <SeatCounter
+              remaining={remaining}
+              expected={event.expectedGuests}
+              availableRegular={availableRegular}
+              onEditCount={() => setEditingCount(true)}
+            />
           </div>
         </div>
         <div className="topbar__actions">
@@ -456,6 +475,14 @@ function LiveSeatingScreen({ layout, onBack, onEditLayout, onEndSeating, onEnded
               setShowRecent(false)
               if (!moving && !reserving) setOpenTableId(id)
             }}
+            onUndo={(change) =>
+              setConfirm({
+                title: `Undo "${change.message}"?`,
+                message: 'The families and party that were at the table go back to where they were sitting.',
+                confirmLabel: 'Undo',
+                onConfirm: () => void perform({ type: 'undoClear', changeId: change.id }),
+              })
+            }
             onClose={() => setShowRecent(false)}
           />
         )}
@@ -544,6 +571,17 @@ function LiveSeatingScreen({ layout, onBack, onEditLayout, onEndSeating, onEnded
             )}
           </div>
         )
+      )}
+
+      {editingCount && (
+        <DayCountDialog
+          current={event.expectedGuests}
+          arrived={guestsArrived(event)}
+          onCancel={() => setEditingCount(false)}
+          onSave={async (count) => {
+            if ((await perform({ type: 'setExpectedGuests', count })).ok) setEditingCount(false)
+          }}
+        />
       )}
 
       {confirm && (

@@ -1,7 +1,7 @@
 // Turns a designed restaurant layout into what the live seating logic works with. Plain functions, no UI.
 
 import type { EventState, Layout, RestaurantLayout } from '../types'
-import { activeFamilies } from './seating'
+import { activeFamilies, tableStatus } from './seating'
 import { groupBox, toTable, DESIGN_CHAIR_RADIUS } from './designTables'
 
 /** The designed layout in the shape `logic/seating.ts` expects (tables with chair lists). */
@@ -76,4 +76,33 @@ export function guestsSeated(event: EventState): number {
   const walkIns = activeFamilies(event.families).reduce((sum, f) => sum + f.guestCount, 0)
   const parties = event.reservations.filter((r) => r.status === 'seated').reduce((sum, r) => sum + r.partySize, 0)
   return walkIns + parties
+}
+
+/**
+ * Guests who came today: every walk-in family, still sitting OR already left ("done"), plus every party
+ * that was seated (still sitting or left). Leaving doesn't lower this: a family that leaves isn't deleted,
+ * it's only marked "done" and keeps its guest count. Undoing a mistake (removing a family, or a party
+ * back to "not seated yet") does lower it.
+ */
+export function guestsArrived(event: EventState): number {
+  const walkIns = event.families.reduce((sum, f) => sum + f.guestCount, 0)
+  const parties = event.reservations.filter((r) => r.status !== 'reserved').reduce((sum, r) => sum + r.partySize, 0)
+  return walkIns + parties
+}
+
+/** "Count of the day": guests still expected (typed count minus arrivals). Negative = that many over. Null = no count set. */
+export function countOfTheDay(event: EventState): number | null {
+  return event.expectedGuests === null ? null : event.expectedGuests - guestsArrived(event)
+}
+
+/**
+ * Empty chairs on REGULAR tables right now (VIP and big group tables never count). Same rule as the old
+ * "seats open": wheelchair seats count, extra highchairs don't, a reserved table counts 0 until it's free.
+ * Shared tables: the chairs nobody sits on count.
+ */
+export function availableRegularSeats(layout: RestaurantLayout, live: Layout, event: EventState): number {
+  const regular = new Set(layout.tables.filter((t) => t.kind === 'regular').map((t) => t.id))
+  return live.tables
+    .filter((t) => regular.has(t.id))
+    .reduce((sum, t) => sum + tableStatus(t, event.families, event.reservations).remaining, 0)
 }
