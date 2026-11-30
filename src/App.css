@@ -235,18 +235,15 @@
   border: 1px solid #9aa3ad;
 }
 
-/* Same soft glow as around a table, with a gray table-top dot in the middle. */
-.floor-legend__swatch--glow {
-  position: relative;
+/* Same colors as the tables on the floor (theme.ts). */
+.floor-legend__swatch--some {
+  background: #f5cf4f;
+  border: 1px solid #b8900f;
 }
 
-.floor-legend__swatch--glow::after {
-  content: '';
-  position: absolute;
-  inset: 6px;
-  border-radius: 50%;
-  background: #d9dde2;
-  border: 1px solid #9aa3ad;
+.floor-legend__swatch--almost {
+  background: #f08a8c;
+  border: 1px solid #c93c41;
 }
 
 .floor-legend__swatch--full {
@@ -254,8 +251,8 @@
 }
 
 .floor-legend__swatch--reserved {
-  background: #f6e7b4;
-  border: 2px dashed #c9a227;
+  background: #cfe0f7;
+  border: 2px dashed #3b73c4;
 }
 
 .zoom {

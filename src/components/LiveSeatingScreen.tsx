@@ -3,7 +3,6 @@ import type { Family, Reservation, RestaurantLayout } from '../types'
 import type { TableStatus } from '../logic/seating'
 import { canReserveTable, chairOwners, tableStatuses } from '../logic/seating'
 import { availableRegularSeats, countOfTheDay, guestsArrived, guestsSeated, occupiedTableIds, toLiveLayout } from '../logic/liveLayout'
-import { TABLE_KINDS } from '../logic/designTables'
 import { chairsForParty, suggestTable } from '../logic/suggest'
 import { useLiveEvent } from '../state/useLiveEvent'
 import type { LiveAction } from '../state/remote'
@@ -45,36 +44,36 @@ function liveLook(status: TableStatus, owners: Map<string, Family>, chairIds: st
   const r = status.reservation
   if (r) {
     const seated = r.status === 'seated'
-    const held = r.held ? TABLE_KINDS.vip : { fill: colors.chairReserved, stroke: '#B59A4A', text: colors.ink }
+    // Reserved or held (VIP / big group) and not here yet: dashed blue. Seated: green like a full table.
     return {
-      fill: seated ? colors.tableFull : held.fill,
-      stroke: seated ? colors.tableFullStroke : held.stroke,
-      textColor: seated ? colors.white : held.text,
+      fill: seated ? colors.tableFull : colors.tableReserved,
+      stroke: seated ? colors.tableFullStroke : colors.tableReservedStroke,
+      textColor: seated ? colors.white : colors.ink,
       dashed: !seated,
       centerText: r.name,
       chairFill: () => (seated ? colors.tableFull : colors.chairReserved),
     }
   }
+  const look = fullnessColors(status, seatTotal)
   return {
-    fill: status.isFull ? colors.tableFull : colors.tableFree,
-    stroke: status.isFull ? colors.tableFullStroke : colors.tableFreeStroke,
+    fill: look.fill,
+    stroke: look.stroke,
     textColor: status.isFull ? colors.white : colors.ink,
     dashed: false,
     centerText: status.isFull ? '' : String(status.remaining),
     chairFill: (i) => owners.get(chairIds[i])?.color ?? colors.chairFree,
-    halo: fullnessHalo(status, seatTotal),
   }
 }
 
 /**
- * Glow around a table by how full it is: gray = nobody yet, red = only 1–2 seats left,
- * yellow = some guests. Full tables need no glow (the table itself turns green).
+ * A regular table's color by how full it is: gray = nobody yet, yellow = some guests,
+ * red = only 1–2 seats left, green = full.
  */
-function fullnessHalo(status: TableStatus, seatTotal: number): string | undefined {
-  if (status.isFull) return undefined
-  if (status.remaining >= seatTotal) return colors.haloEmpty
-  if (status.remaining <= 2) return colors.haloAlmost
-  return colors.haloSome
+function fullnessColors(status: TableStatus, seatTotal: number): { fill: string; stroke: string } {
+  if (status.isFull) return { fill: colors.tableFull, stroke: colors.tableFullStroke }
+  if (status.remaining >= seatTotal) return { fill: colors.tableFree, stroke: colors.tableFreeStroke }
+  if (status.remaining <= 2) return { fill: colors.tableAlmost, stroke: colors.tableAlmostStroke }
+  return { fill: colors.tableSome, stroke: colors.tableSomeStroke }
 }
 
 /**

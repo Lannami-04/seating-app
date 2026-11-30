@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { PointerEvent } from 'react'
 import type { RestaurantLayout } from '../types'
 import type { Point } from '../logic/geometry'
-import { DESIGN_CHAIR_RADIUS, OVERVIEW_HALO, clamp, contentBox, designTableBox, overviewGrowth, overviewSize } from '../logic/designTables'
+import { DESIGN_CHAIR_RADIUS, clamp, contentBox, designTableBox, overviewGrowth } from '../logic/designTables'
 import type { Box } from '../logic/designTables'
 import { colors } from '../theme'
 import { loadShowSections, saveShowSections } from '../state/viewPrefs'
@@ -65,45 +65,6 @@ function zoomAt(base: View, factor: number, cx: number, cy: number, minScale: nu
   const scale = clamp(base.scale * factor, minScale, maxScale)
   const k = scale / base.scale
   return { scale, x: cx - (cx - base.x) * k, y: cy - (cy - base.y) * k }
-}
-
-/**
- * Soft glow behind each table in its fullness color (gray / yellow / red); none for full or reserved tables.
- * It reaches a little past the table and its chairs, and grows with the table when zoomed out (`growth`).
- */
-function TableHalos({
-  tables,
-  looks,
-  growth,
-}: {
-  tables: RestaurantLayout['tables']
-  looks: Map<string, LiveTableLook>
-  growth: Map<string, number> | null
-}) {
-  return (
-    <g opacity={0.45} pointerEvents="none">
-      {tables.map((t) => {
-        const color = looks.get(t.id)?.halo
-        if (!color) return null
-        const s = overviewSize(t)
-        const k = growth?.get(t.id) ?? 1
-        const w = s.width * k + OVERVIEW_HALO * 2
-        const h = s.height * k + OVERVIEW_HALO * 2
-        return (
-          <rect
-            key={t.id}
-            transform={`translate(${t.x} ${t.y}) rotate(${t.rotation})`}
-            x={-w / 2}
-            y={-h / 2}
-            width={w}
-            height={h}
-            rx={Math.min(w, h) / 2}
-            fill={color}
-          />
-        )
-      })}
-    </g>
-  )
 }
 
 /** Soft, slowly pulsing glow behind the suggested table. */
@@ -321,9 +282,6 @@ function LiveFloor({ layout, looks, selectedTableIds, selectableTableIds, onTabl
           <svg width={size.width} height={size.height} aria-label="Restaurant floor">
             <g transform={`translate(${view.x} ${view.y}) scale(${view.scale})`}>
               <rect width={layout.width} height={layout.height} rx={1} fill={colors.ground} stroke={colors.groundStroke} strokeWidth={0.3} />
-
-              {/* How full each table is: a soft glow behind it (the section shows only as its name). */}
-              <TableHalos tables={layout.tables} looks={looks} growth={zoomedIn ? null : growth} />
 
               {layout.features.map((f) => (
                 <DesignFeatureShape key={f.id} feature={f} scale={view.scale} />
